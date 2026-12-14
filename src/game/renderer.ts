@@ -1,3 +1,4 @@
+import { PixelFxOverlay } from './pixelFxOverlay';
 import {
   ARENA_H,
   ARENA_HALF_H,
@@ -47,6 +48,7 @@ export interface RenderWorldView {
   callouts: FloatingCallout[];
   player: WormEntity | null;
   crownHolder: WormEntity | null;
+  pixelFx?: PixelFxOverlay;
 }
 
 export class CosmicRenderer {
@@ -150,6 +152,7 @@ export class CosmicRenderer {
     }
 
     this.drawParticles(ctx, world.particles);
+    world.pixelFx?.render(ctx);
     this.drawCallouts(ctx, world.callouts);
     ctx.restore();
 

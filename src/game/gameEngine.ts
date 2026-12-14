@@ -1,6 +1,7 @@
 import { CosmicAudio } from '../audio/soundEngine';
 import { PlayerSettings } from '../sdk/sdkManager';
 import { CosmicRenderer } from './renderer';
+import { PixelFxOverlay } from './pixelFxOverlay';
 import {
   ARENA_HALF_H,
   ARENA_HALF_W,
@@ -97,6 +98,7 @@ export class StarwyrmEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private renderer = new CosmicRenderer();
+  private pixelFx = new PixelFxOverlay();
   public audio = new CosmicAudio();
 
   private settings: PlayerSettings;
@@ -246,6 +248,7 @@ export class StarwyrmEngine {
     this.lastFrameTs = performance.now();
     this.audio.playCrownSteal();
     this.spawnBurst(safeX, safeY, '#fde047', 26, 280, true);
+    this.pixelFx.spawn('plasma', safeX, safeY, 1.8);
     this.showBanner('🛡️ REVIVED! SCORE PRESERVED + 3.5s SHIELD!', '#4ade80', 3.0);
     this.emitHud();
   }
@@ -382,6 +385,7 @@ export class StarwyrmEngine {
     this.mines = [];
     this.flares = [];
     this.blackHoles = [];
+    this.pixelFx.clear();
     this.particles = [];
     this.callouts = [];
 
@@ -760,9 +764,13 @@ export class StarwyrmEngine {
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - rawDt);
         this.updateParticlesAndCallouts(rawDt * 0.35);
+        this.pixelFx.update(rawDt * 0.5);
       } else {
         this.stepSimulation(rawDt);
+        this.pixelFx.update(rawDt);
       }
+    } else if (this.phase === 'GAMEOVER') {
+      this.pixelFx.update(rawDt);
     }
 
     const w = window.innerWidth;
@@ -788,6 +796,7 @@ export class StarwyrmEngine {
       callouts: this.callouts,
       player: this.player,
       crownHolder,
+      pixelFx: this.pixelFx,
     });
 
     if (!this.firstFrameFired) {
@@ -1368,6 +1377,11 @@ export class StarwyrmEngine {
       } else {
         this.audio.playBigEat();
         this.spawnBurst(f.x, f.y, f.color, 10, 175, f.kind === 'NEBULA_CORE' || f.kind === 'MOON');
+        if (f.kind === 'NEBULA_CORE') {
+          this.pixelFx.spawn('firework', f.x, f.y, 1.35);
+        } else if (f.kind === 'MOON' || f.kind === 'BOUNTY_ORB') {
+          this.pixelFx.spawn('spark', f.x, f.y, 1.15);
+        }
         this.addCallout(
           f.x,
           f.y - 12,
@@ -1392,6 +1406,7 @@ export class StarwyrmEngine {
       this.audio.playMilestone();
       this.showBanner(`★ MILESTONE: ${m} SEGMENTS! +150`, '#fde047', 2.4);
       this.spawnBurst(this.player.x, this.player.y, '#fde047', 18, 250, true);
+      this.pixelFx.spawn('firework', this.player.x, this.player.y, 1.8);
     }
   }
 
@@ -1518,6 +1533,7 @@ export class StarwyrmEngine {
           this.hazardsSurvived++;
         }
         this.spawnBurst(bh.x, bh.y, '#c084fc', 16, 200, true);
+        this.pixelFx.spawn('dark', bh.x, bh.y, 1.85);
         continue;
       }
       keptHoles.push(bh);
@@ -1592,6 +1608,10 @@ export class StarwyrmEngine {
 
     const hitPt = victim.segments[Math.min(cutIndex, victim.segments.length - 1)] || { x: victim.x, y: victim.y };
     this.spawnBurst(hitPt.x, hitPt.y, victim.palette.head, 20, 260, true);
+    this.pixelFx.spawn('crit', hitPt.x, hitPt.y, isFullKill ? 1.7 : 1.35);
+    if (isFullKill) {
+      this.pixelFx.spawn('plasma', hitPt.x, hitPt.y, 1.65);
+    }
 
     if (isFullKill) {
       victim.alive = false;
@@ -1628,6 +1648,7 @@ export class StarwyrmEngine {
     if (!w.alive) return;
     w.alive = false;
     this.spawnBurst(w.x, w.y, w.palette.head, 26, 300, true);
+    this.pixelFx.spawn(w.isPlayer ? 'shatter' : 'plasma', w.x, w.y, w.isPlayer ? 2.1 : 1.5);
 
     // Drop bounty orbs along dead worm body
     const dropCount = Math.min(16, Math.max(5, Math.floor(w.segments.length * 0.4)));
