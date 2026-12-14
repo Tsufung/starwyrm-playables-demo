@@ -1,0 +1,16 @@
+{
+  "name": "starwyrm-cosmic-arena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4178 --strictPort",
+    "package": "npm run build && node scripts/package-release.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}
