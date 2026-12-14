@@ -107,6 +107,10 @@ export class StarwyrmEngine {
 
   private phase: HudState['phase'] = 'TITLE';
   private bestScore = 0;
+  private playerPalette: WormPalette = PLAYER_PALETTE;
+  private skinUpgradeLevel = 1;
+  private runGoldEarned = 0;
+  private revivedThisRun = false;
 
   private worms: WormEntity[] = [];
   private player: WormEntity | null = null;
@@ -195,6 +199,56 @@ export class StarwyrmEngine {
 
   public setBestScore(best: number): void {
     this.bestScore = best;
+  }
+
+  public setPlayerSkin(palette: WormPalette, upgradeLevel: number): void {
+    this.playerPalette = palette;
+    this.skinUpgradeLevel = Math.max(1, Math.min(5, upgradeLevel));
+    if (this.player) {
+      this.player.palette = palette;
+      this.player.maxBoostEnergy = 100 + (this.skinUpgradeLevel - 1) * 10;
+    }
+  }
+
+  public reviveKeepScore(): void {
+    if (!this.player || this.phase !== 'GAMEOVER' || this.revivedThisRun) return;
+    this.revivedThisRun = true;
+    this.audio.unlock();
+    this.audio.setPaused(false);
+
+    // Respawn player safely inside arena with 100% of Score, Length, Mass & Stats preserved!
+    const safeX = clamp(this.player.x, -ARENA_HALF_W + 320, ARENA_HALF_W - 320);
+    const safeY = clamp(this.player.y, -ARENA_HALF_H + 260, ARENA_HALF_H - 260);
+    this.player.x = safeX;
+    this.player.y = safeY;
+    this.player.angle = Math.atan2(-safeY, -safeX);
+    this.player.targetAngle = this.player.angle;
+    this.player.alive = true;
+    this.player.invulnTimer = 3.5;
+    this.player.boostEnergy = this.player.maxBoostEnergy;
+    this.player.boostExhausted = false;
+    this.player.boosting = false;
+
+    const spacing = this.player.radius * 0.64;
+    const segs: Vec2[] = [];
+    const trail: Vec2[] = [];
+    for (let i = 0; i < this.player.length; i++) {
+      const px = safeX - Math.cos(this.player.angle) * spacing * i;
+      const py = safeY - Math.sin(this.player.angle) * spacing * i;
+      segs.push({ x: px, y: py });
+      trail.push({ x: px, y: py });
+    }
+    this.player.segments = segs;
+    this.player.trailHistory = trail;
+
+    // Clear immediate lethal beams so revive is always 100% fair
+    this.flares = this.flares.filter((f) => f.phase !== 'ACTIVE');
+    this.phase = 'PLAYING';
+    this.lastFrameTs = performance.now();
+    this.audio.playCrownSteal();
+    this.spawnBurst(safeX, safeY, '#fde047', 26, 280, true);
+    this.showBanner('🛡️ REVIVED! SCORE PRESERVED + 3.5s SHIELD!', '#4ade80', 3.0);
+    this.emitHud();
   }
 
   public applySettings(next: PlayerSettings): void {
@@ -339,6 +393,8 @@ export class StarwyrmEngine {
     this.crownHoldSec = 0;
     this.hazardsSurvived = 0;
     this.nearMisses = 0;
+    this.runGoldEarned = 0;
+    this.revivedThisRun = false;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.nextLengthMilestoneIdx = 0;
@@ -351,7 +407,9 @@ export class StarwyrmEngine {
     this.lastSummary = null;
 
     if (withPlayer) {
-      this.player = this.spawnWorm(true, 'Starwyrm', PLAYER_PALETTE, 0, 120, 26, -Math.PI / 2);
+      this.player = this.spawnWorm(true, this.playerPalette.name, this.playerPalette, 0, 120, 26, -Math.PI / 2);
+      this.player.maxBoostEnergy = 100 + (this.skinUpgradeLevel - 1) * 10;
+      this.player.boostEnergy = this.player.maxBoostEnergy;
       this.player.invulnTimer = 2.2;
       this.camX = this.player.x;
       this.camY = this.player.y;
@@ -1300,8 +1358,16 @@ export class StarwyrmEngine {
     if (w.isPlayer && this.phase === 'PLAYING') {
       this.comboCount = Math.min(25, this.comboCount + 1);
       this.comboTimer = 2.0;
+      const goldMul = 1 + (this.skinUpgradeLevel - 1) * 0.1;
       if (f.kind === 'BOUNTY_ORB') {
         this.bountiesCollected++;
+        this.runGoldEarned += Math.round(5 * goldMul);
+      } else if (f.kind === 'NEBULA_CORE') {
+        this.runGoldEarned += Math.round(12 * goldMul);
+      } else if (f.kind === 'MOON' || f.kind === 'COMET') {
+        this.runGoldEarned += Math.round(6 * goldMul);
+      } else if (f.kind === 'ASTEROID') {
+        this.runGoldEarned += Math.round(3 * goldMul);
       }
       if (f.kind === 'MOTE') {
         this.audio.playEat(this.comboCount);
@@ -1593,6 +1659,9 @@ export class StarwyrmEngine {
       const finalScore = Math.round(w.score);
       const isNewBest = finalScore > this.bestScore;
       if (isNewBest) this.bestScore = finalScore;
+      const goldMul = 1 + (this.skinUpgradeLevel - 1) * 0.1;
+      const scoreBonusGold = Math.round((finalScore / 14) * goldMul);
+      const totalRunGold = Math.max(10, Math.round(this.runGoldEarned + scoreBonusGold));
 
       const summary: RunSummary = {
         score: finalScore,
@@ -1604,6 +1673,8 @@ export class StarwyrmEngine {
         crownHoldSec: Math.round(this.crownHoldSec * 10) / 10,
         hazardsSurvived: this.hazardsSurvived,
         nearMisses: this.nearMisses,
+        goldEarned: totalRunGold,
+        canRevive: !this.revivedThisRun,
         timeSurvivedSec: Math.round(this.runTime),
         causeOfDeath: cause,
       };
@@ -1706,7 +1777,8 @@ export class StarwyrmEngine {
       bestScore: this.bestScore,
       length: p ? p.length : 0,
       mass: p ? Math.round(p.mass) : 0,
-      boostEnergy: p ? Math.round(p.boostEnergy) : 100,
+      goldEarned: Math.round(this.runGoldEarned),
+      boostEnergy: p ? Math.round((p.boostEnergy / p.maxBoostEnergy) * 100) : 100,
       boostExhausted: Boolean(p?.boostExhausted),
       isBoosting: Boolean(p?.boosting),
       hasCrown: Boolean(p?.hasCrown),

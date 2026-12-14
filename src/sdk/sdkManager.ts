@@ -1,3 +1,5 @@
+import type { DragonSkinId } from '../data/skins';
+
 export interface KeyBindings {
   up: string;
   down: string;
@@ -31,6 +33,10 @@ export interface SaveDataPayload {
   bestScore: number;
   bestLength: number;
   totalRuns: number;
+  gold: number;
+  ownedSkins: DragonSkinId[];
+  equippedSkin: DragonSkinId;
+  skinLevels: Record<string, number>;
   highScores: HighScoreEntry[];
   settings: PlayerSettings;
 }
@@ -57,6 +63,10 @@ export const DEFAULT_SAVE: SaveDataPayload = {
   bestScore: 0,
   bestLength: 0,
   totalRuns: 0,
+  gold: 100,
+  ownedSkins: ['azure_wyrm'],
+  equippedSkin: 'azure_wyrm',
+  skinLevels: { azure_wyrm: 1 },
   highScores: [],
   settings: { ...DEFAULT_SETTINGS, keyBindings: { ...DEFAULT_KEY_BINDINGS } },
 };
@@ -177,10 +187,25 @@ export class SDKManager {
     }
     try {
       const parsed = JSON.parse(raw) as Partial<SaveDataPayload>;
+      const owned: DragonSkinId[] = Array.isArray(parsed.ownedSkins)
+        ? (parsed.ownedSkins as DragonSkinId[])
+        : ['azure_wyrm'];
+      if (!owned.includes('azure_wyrm')) owned.unshift('azure_wyrm');
+      const equipped: DragonSkinId =
+        parsed.equippedSkin && owned.includes(parsed.equippedSkin as DragonSkinId)
+          ? (parsed.equippedSkin as DragonSkinId)
+          : 'azure_wyrm';
       return {
         bestScore: Number(parsed.bestScore) || 0,
         bestLength: Number(parsed.bestLength) || 0,
         totalRuns: Number(parsed.totalRuns) || 0,
+        gold: typeof parsed.gold === 'number' ? Math.max(0, Math.round(parsed.gold)) : 100,
+        ownedSkins: owned,
+        equippedSkin: equipped,
+        skinLevels:
+          parsed.skinLevels && typeof parsed.skinLevels === 'object'
+            ? { azure_wyrm: 1, ...parsed.skinLevels }
+            : { azure_wyrm: 1 },
         highScores: Array.isArray(parsed.highScores) ? parsed.highScores.slice(0, 8) : [],
         settings: {
           ...DEFAULT_SETTINGS,
@@ -225,5 +250,61 @@ export class SDKManager {
     } catch {
       // local mock mode
     }
+  }
+
+  /**
+   * Rewarded Ad flow compliant with YouTube Playables.
+   * - GOLD_BONUS: standard 5s rewarded ad (+150 Gold).
+   * - HIGH_SCORE_REVIVE: extended 15s high-value rewarded ad to revive & keep full High Score!
+   */
+  public showRewardedAd(
+    kind: 'GOLD_BONUS' | 'HIGH_SCORE_REVIVE',
+    rewardTitle: string
+  ): Promise<boolean> {
+    const durationSec = kind === 'HIGH_SCORE_REVIVE' ? 15 : 5;
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'ad-modal-backdrop';
+      overlay.innerHTML = `
+        <div class="ad-modal-card">
+          <div class="ad-badge">${kind === 'HIGH_SCORE_REVIVE' ? 'EXTENDED REWARDED AD (15s)' : 'REWARDED AD (5s)'}</div>
+          <div class="ad-title">${rewardTitle}</div>
+          <div class="ad-sub">Watching sponsor preview to unlock your cosmic reward...</div>
+          <div class="ad-progress-track"><div class="ad-progress-fill" style="width:0%"></div></div>
+          <div class="ad-countdown">Reward unlocks in <b>${durationSec}s</b></div>
+          <button class="btn secondary ad-cancel-btn" style="margin-top:12px;width:100%;">Cancel (No Reward)</button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      const fill = overlay.querySelector('.ad-progress-fill') as HTMLElement;
+      const cdEl = overlay.querySelector('.ad-countdown') as HTMLElement;
+      const cancelBtn = overlay.querySelector('.ad-cancel-btn') as HTMLButtonElement;
+
+      let finished = false;
+      const startTs = performance.now();
+      const totalMs = durationSec * 1000;
+
+      const cleanup = (granted: boolean) => {
+        if (finished) return;
+        finished = true;
+        clearInterval(timer);
+        overlay.remove();
+        resolve(granted);
+      };
+
+      cancelBtn.addEventListener('click', () => cleanup(false));
+
+      const timer = window.setInterval(() => {
+        const elapsed = performance.now() - startTs;
+        const pct = Math.min(100, (elapsed / totalMs) * 100);
+        const rem = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+        fill.style.width = `${pct.toFixed(1)}%`;
+        cdEl.innerHTML = rem > 0 ? `Reward unlocks in <b>${rem}s</b>` : `<b style="color:#4ade80;">Reward Granted!</b>`;
+        if (elapsed >= totalMs) {
+          cleanup(true);
+        }
+      }, 100);
+    });
   }
 }

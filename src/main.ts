@@ -1,4 +1,11 @@
 import './styles.css';
+import {
+  DRAGON_SKINS,
+  DragonSkinId,
+  getDragonSkin,
+  getSkinUpgradeCost,
+  MAX_SKIN_LEVEL,
+} from './data/skins';
 import { StarwyrmEngine } from './game/gameEngine';
 import { HudState, RunSummary } from './game/types';
 import {
@@ -32,6 +39,7 @@ class StarwyrmApp {
   private titleOverlay!: HTMLElement;
   private pauseOverlay!: HTMLElement;
   private settingsOverlay!: HTMLElement;
+  private skinsOverlay!: HTMLElement;
   private resultsOverlay!: HTMLElement;
   private touchControls!: HTMLElement;
   private firstHintEl!: HTMLElement;
@@ -39,12 +47,17 @@ class StarwyrmApp {
   private hudScore!: HTMLElement;
   private hudLength!: HTMLElement;
   private hudMass!: HTMLElement;
+  private hudGold!: HTMLElement;
   private hudCrown!: HTMLElement;
   private hudThreat!: HTMLElement;
   private hudBanner!: HTMLElement;
   private boostFill!: HTMLElement;
   private boostLabel!: HTMLElement;
   private btnMute!: HTMLButtonElement;
+  private btnReviveAd!: HTMLButtonElement;
+  private btnBonusGoldAd!: HTMLButtonElement;
+  private bonusGoldAdClaimed = false;
+  private lastRunGoldCredited = false;
 
   private joyZone!: HTMLElement;
   private joyBase!: HTMLElement;
@@ -102,9 +115,36 @@ class StarwyrmApp {
 
   private async initSave(): Promise<void> {
     this.save = await this.sdk.loadData();
+    this.autoUnlockSkinsByScore();
     this.engine.setBestScore(this.save.bestScore);
     this.engine.applySettings(this.save.settings);
+    this.syncEquippedSkinToEngine();
+    this.refreshTitleWallet();
     this.renderTitleHighScores();
+  }
+
+  private autoUnlockSkinsByScore(): void {
+    for (const s of DRAGON_SKINS) {
+      if (s.scoreUnlock > 0 && this.save.bestScore >= s.scoreUnlock && !this.save.ownedSkins.includes(s.id)) {
+        this.save.ownedSkins.push(s.id);
+        this.save.skinLevels[s.id] = this.save.skinLevels[s.id] || 1;
+      }
+    }
+  }
+
+  private syncEquippedSkinToEngine(): void {
+    const def = getDragonSkin(this.save.equippedSkin);
+    const lv = this.save.skinLevels[def.id] || 1;
+    this.engine.setPlayerSkin(def.palette, lv);
+  }
+
+  private refreshTitleWallet(): void {
+    const def = getDragonSkin(this.save.equippedSkin);
+    const lv = this.save.skinLevels[def.id] || 1;
+    const wEl = document.getElementById('title-wallet-text');
+    if (wEl) {
+      wEl.innerHTML = `<span>🐉 <b>${def.name}</b> (Lv.${lv})</span><span class="gold-pill">🪙 ${this.save.gold.toLocaleString()} GOLD</span>`;
+    }
   }
 
   private mountDOM(): void {
@@ -116,6 +156,7 @@ class StarwyrmApp {
             <div id="hud-score" class="hud-pill score-pill">SCORE 0</div>
             <div id="hud-length" class="hud-pill">LEN 12</div>
             <div id="hud-mass" class="hud-pill">MASS 26</div>
+            <div id="hud-gold" class="hud-pill crown-pill">🪙 +0</div>
           </div>
           <div class="hud-score-row">
             <div id="hud-crown" class="hud-pill crown-pill">👑 LEADER: —</div>
@@ -170,9 +211,17 @@ class StarwyrmApp {
             <div class="legend-item"><b>👑 CROWN</b>1.5x score chase</div>
           </div>
 
+          <div id="title-wallet-text" class="wallet-bar">
+            <span>🐉 <b>Azure Starwyrm</b> (Lv.1)</span>
+            <span class="gold-pill">🪙 100 GOLD</span>
+          </div>
+
           <div class="btn-stack">
             <button id="btn-play" class="btn primary">▶ PLAY NOW</button>
-            <button id="btn-title-settings" class="btn secondary">⚙ SETTINGS & CONTROLS</button>
+            <div class="btn-row">
+              <button id="btn-open-skins" class="btn gold">🎨 SKINS & UPGRADES</button>
+              <button id="btn-title-settings" class="btn secondary">⚙ SETTINGS</button>
+            </div>
           </div>
 
           <div id="title-hs-box" class="hs-box">
@@ -234,6 +283,20 @@ class StarwyrmApp {
         </div>
       </div>
 
+      <!-- SKIN HANGAR & UPGRADES OVERLAY -->
+      <div id="skins-overlay" class="overlay-backdrop hidden">
+        <div class="modal-card">
+          <h2 class="game-title" style="font-size:24px;text-align:center;">STAR-DRAGON HANGAR</h2>
+          <p class="game-tagline" style="text-align:center;">Unlock skins with Gold or High Score milestones. Upgrade skins up to Lv.5 for +Boost & +Gold bonus!</p>
+          <div id="skins-wallet-bar" class="wallet-bar">
+            <span id="skins-gold-lbl" class="gold-pill">🪙 100 GOLD</span>
+            <button id="btn-skins-ad-gold" class="mini-btn gold">📺 WATCH AD (+150 GOLD)</button>
+          </div>
+          <div id="skins-grid" class="skin-grid"></div>
+          <button id="btn-close-skins" class="btn secondary" style="width:100%;">← BACK TO TITLE</button>
+        </div>
+      </div>
+
       <!-- RESULTS SUMMARY OVERLAY -->
       <div id="results-overlay" class="overlay-backdrop hidden">
         <div class="modal-card">
@@ -248,13 +311,15 @@ class StarwyrmApp {
             <div class="stat-card"><div class="stat-label">Mass</div><div id="res-mass" class="stat-val">0</div></div>
             <div class="stat-card"><div class="stat-label">Bounties</div><div id="res-bounties" class="stat-val gold">0</div></div>
             <div class="stat-card"><div class="stat-label">Crown Hold</div><div id="res-crown" class="stat-val gold">0.0s</div></div>
-            <div class="stat-card"><div class="stat-label">Hazards Survived</div><div id="res-hazards" class="stat-val">0</div></div>
+            <div class="stat-card"><div class="stat-label">Gold Earned</div><div id="res-gold" class="stat-val gold">+0 🪙</div></div>
             <div class="stat-card"><div class="stat-label">Best Score</div><div id="res-best" class="stat-val gold">0</div></div>
           </div>
 
           <div class="btn-stack">
+            <button id="btn-revive-ad" class="btn revive-ad-btn">📺 WATCH LONG AD (15s) — KEEP SCORE & REVIVE!</button>
+            <button id="btn-bonus-gold-ad" class="btn gold">📺 WATCH AD (+150 BONUS GOLD)</button>
             <button id="btn-play-again" class="btn primary">↻ PLAY AGAIN (SPACE)</button>
-            <button id="btn-res-title" class="btn secondary">⌂ TITLE & HIGH SCORES</button>
+            <button id="btn-res-title" class="btn secondary">⌂ TITLE & SKINS</button>
           </div>
         </div>
       </div>
@@ -264,6 +329,7 @@ class StarwyrmApp {
     this.titleOverlay = document.getElementById('title-overlay')!;
     this.pauseOverlay = document.getElementById('pause-overlay')!;
     this.settingsOverlay = document.getElementById('settings-overlay')!;
+    this.skinsOverlay = document.getElementById('skins-overlay')!;
     this.resultsOverlay = document.getElementById('results-overlay')!;
     this.touchControls = document.getElementById('touch-controls')!;
     this.firstHintEl = document.getElementById('first-hint')!;
@@ -271,12 +337,15 @@ class StarwyrmApp {
     this.hudScore = document.getElementById('hud-score')!;
     this.hudLength = document.getElementById('hud-length')!;
     this.hudMass = document.getElementById('hud-mass')!;
+    this.hudGold = document.getElementById('hud-gold')!;
     this.hudCrown = document.getElementById('hud-crown')!;
     this.hudThreat = document.getElementById('hud-threat')!;
     this.hudBanner = document.getElementById('hud-banner')!;
     this.boostFill = document.getElementById('boost-fill')!;
     this.boostLabel = document.getElementById('boost-label')!;
     this.btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
+    this.btnReviveAd = document.getElementById('btn-revive-ad') as HTMLButtonElement;
+    this.btnBonusGoldAd = document.getElementById('btn-bonus-gold-ad') as HTMLButtonElement;
 
     this.joyZone = document.getElementById('joy-zone')!;
     this.joyBase = document.getElementById('joy-base')!;
@@ -299,6 +368,58 @@ class StarwyrmApp {
       this.userMuted = !this.userMuted;
       this.engine.audio.setSystemAudioEnabled(this.sdk.isAudioEnabled() && !this.userMuted);
       this.syncMuteIcon();
+    });
+
+    document.getElementById('btn-open-skins')!.addEventListener('click', () => this.openSkinsHangar());
+    document.getElementById('btn-close-skins')!.addEventListener('click', () => {
+      this.engine.audio.playClick();
+      this.skinsOverlay.classList.add('hidden');
+      this.refreshTitleWallet();
+      this.titleOverlay.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-skins-ad-gold')!.addEventListener('click', async () => {
+      this.engine.audio.setPaused(true);
+      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Earn +150 Free Gold!');
+      this.engine.audio.setPaused(false);
+      if (ok) {
+        this.save.gold += 150;
+        this.engine.audio.playMilestone();
+        await this.sdk.saveData(this.save);
+        this.renderSkinsGrid();
+        this.refreshTitleWallet();
+      }
+    });
+
+    this.btnReviveAd.addEventListener('click', async () => {
+      this.engine.audio.setPaused(true);
+      const ok = await this.sdk.showRewardedAd(
+        'HIGH_SCORE_REVIVE',
+        '🛡️ Keep Full Score & Revive With 3.5s Shield!'
+      );
+      this.engine.audio.setPaused(false);
+      if (ok) {
+        this.resultsOverlay.classList.add('hidden');
+        this.hudLayer.classList.remove('hidden');
+        this.touchControls.classList.toggle('hidden', !this.isTouchDevice);
+        this.engine.reviveKeepScore();
+      }
+    });
+
+    this.btnBonusGoldAd.addEventListener('click', async () => {
+      if (this.bonusGoldAdClaimed) return;
+      this.engine.audio.setPaused(true);
+      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Claim +150 Bonus Gold!');
+      this.engine.audio.setPaused(false);
+      if (ok) {
+        this.bonusGoldAdClaimed = true;
+        this.save.gold += 150;
+        this.btnBonusGoldAd.textContent = '✅ +150 GOLD CLAIMED!';
+        this.btnBonusGoldAd.disabled = true;
+        this.engine.audio.playMilestone();
+        await this.sdk.saveData(this.save);
+        this.refreshTitleWallet();
+      }
     });
 
     document.getElementById('btn-title-settings')!.addEventListener('click', () => this.openSettings('TITLE'));
@@ -410,14 +531,110 @@ class StarwyrmApp {
     this.touchBoostBtn.addEventListener('pointerleave', endBoost);
   }
 
+  private openSkinsHangar(): void {
+    this.engine.audio.playClick();
+    this.autoUnlockSkinsByScore();
+    this.titleOverlay.classList.add('hidden');
+    this.renderSkinsGrid();
+    this.skinsOverlay.classList.remove('hidden');
+  }
+
+  private renderSkinsGrid(): void {
+    document.getElementById('skins-gold-lbl')!.textContent = `🪙 ${this.save.gold.toLocaleString()} GOLD • 🏆 Best ${this.save.bestScore.toLocaleString()}`;
+    const grid = document.getElementById('skins-grid')!;
+    grid.innerHTML = DRAGON_SKINS.map((s) => {
+      const owned = this.save.ownedSkins.includes(s.id);
+      const equipped = this.save.equippedSkin === s.id;
+      const lv = this.save.skinLevels[s.id] || 1;
+      const upgCost = getSkinUpgradeCost(lv);
+      const canBuy = this.save.gold >= s.goldCost;
+      const canUpgrade = lv < MAX_SKIN_LEVEL && this.save.gold >= upgCost;
+
+      return `
+        <div class="skin-card ${equipped ? 'equipped' : ''}">
+          <div class="skin-swatch" style="background:linear-gradient(135deg, ${s.palette.head}, ${s.palette.bodyA}, ${s.palette.bodyB});"></div>
+          <div class="skin-meta">
+            <div class="skin-name">${s.name} ${owned ? `<span style="color:#4ade80;font-size:11px;">Lv.${lv}</span>` : ''}</div>
+            <div class="skin-desc">${s.desc}${!owned && s.scoreUnlock > 0 ? ` • Free at ${s.scoreUnlock.toLocaleString()} pts` : owned ? ` • +${(lv - 1) * 10}% Gold & Boost` : ''}</div>
+          </div>
+          <div class="skin-actions">
+            ${
+              owned
+                ? `
+                  ${equipped ? `<span style="font-size:11px;font-weight:900;color:#38bdf8;">✔ EQUIPPED</span>` : `<button class="mini-btn" data-equip-skin="${s.id}">EQUIP</button>`}
+                  ${
+                    lv < MAX_SKIN_LEVEL
+                      ? `<button class="mini-btn upgrade ${canUpgrade ? '' : 'disabled'}" data-upg-skin="${s.id}">⬆ Lv.${lv + 1} (${upgCost} 🪙)</button>`
+                      : `<span style="font-size:10.5px;color:#facc15;font-weight:900;">★ MAX LV</span>`
+                  }
+                `
+                : `<button class="mini-btn gold ${canBuy ? '' : 'disabled'}" data-buy-skin="${s.id}">🪙 ${s.goldCost}</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll<HTMLButtonElement>('[data-equip-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.equipSkin as DragonSkinId;
+        if (!this.save.ownedSkins.includes(id)) return;
+        this.save.equippedSkin = id;
+        this.syncEquippedSkinToEngine();
+        this.engine.audio.playClick();
+        void this.sdk.saveData(this.save);
+        this.renderSkinsGrid();
+        this.refreshTitleWallet();
+      });
+    });
+
+    grid.querySelectorAll<HTMLButtonElement>('[data-buy-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.buySkin as DragonSkinId;
+        const def = getDragonSkin(id);
+        if (this.save.ownedSkins.includes(id) || this.save.gold < def.goldCost) return;
+        this.save.gold -= def.goldCost;
+        this.save.ownedSkins.push(id);
+        this.save.skinLevels[id] = 1;
+        this.save.equippedSkin = id;
+        this.syncEquippedSkinToEngine();
+        this.engine.audio.playMilestone();
+        void this.sdk.saveData(this.save);
+        this.renderSkinsGrid();
+        this.refreshTitleWallet();
+      });
+    });
+
+    grid.querySelectorAll<HTMLButtonElement>('[data-upg-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.upgSkin as DragonSkinId;
+        const lv = this.save.skinLevels[id] || 1;
+        if (lv >= MAX_SKIN_LEVEL) return;
+        const cost = getSkinUpgradeCost(lv);
+        if (this.save.gold < cost) return;
+        this.save.gold -= cost;
+        this.save.skinLevels[id] = lv + 1;
+        if (this.save.equippedSkin === id) this.syncEquippedSkinToEngine();
+        this.engine.audio.playMilestone();
+        void this.sdk.saveData(this.save);
+        this.renderSkinsGrid();
+        this.refreshTitleWallet();
+      });
+    });
+  }
+
   private startPlay(): void {
     this.engine.audio.playClick();
+    this.bonusGoldAdClaimed = false;
+    this.lastRunGoldCredited = false;
     this.titleOverlay.classList.add('hidden');
     this.pauseOverlay.classList.add('hidden');
     this.settingsOverlay.classList.add('hidden');
+    this.skinsOverlay.classList.add('hidden');
     this.resultsOverlay.classList.add('hidden');
     this.hudLayer.classList.remove('hidden');
     this.touchControls.classList.toggle('hidden', !this.isTouchDevice);
+    this.syncEquippedSkinToEngine();
 
     if (this.save.settings.showFirstRunHint || this.save.totalRuns === 0) {
       this.firstHintEl.classList.remove('hidden');
@@ -516,8 +733,10 @@ class StarwyrmApp {
     this.engine.audio.playClick();
     this.pauseOverlay.classList.add('hidden');
     this.resultsOverlay.classList.add('hidden');
+    this.skinsOverlay.classList.add('hidden');
     this.hudLayer.classList.add('hidden');
     this.touchControls.classList.add('hidden');
+    this.refreshTitleWallet();
     this.renderTitleHighScores();
     this.titleOverlay.classList.remove('hidden');
     this.engine.returnToTitle();
@@ -549,9 +768,14 @@ class StarwyrmApp {
 
   private async handleRunEnd(summary: RunSummary): Promise<void> {
     this.touchControls.classList.add('hidden');
-    this.save.totalRuns += 1;
+    if (!this.lastRunGoldCredited) {
+      this.lastRunGoldCredited = true;
+      this.save.totalRuns += 1;
+      this.save.gold += summary.goldEarned;
+    }
     if (summary.score > this.save.bestScore) this.save.bestScore = summary.score;
     if (summary.length > this.save.bestLength) this.save.bestLength = summary.length;
+    this.autoUnlockSkinsByScore();
 
     this.save.highScores.push({
       score: summary.score,
@@ -569,13 +793,19 @@ class StarwyrmApp {
 
     document.getElementById('res-badge')!.textContent = summary.isNewBest ? '★ NEW HIGH SCORE! ★' : 'RUN COMPLETE';
     document.getElementById('res-score')!.textContent = `${summary.score.toLocaleString()} PTS`;
-    document.getElementById('res-cause')!.textContent = summary.causeOfDeath;
+    document.getElementById('res-cause')!.textContent = `${summary.causeOfDeath} • Hazards Survived: ${summary.hazardsSurvived}`;
     document.getElementById('res-len')!.textContent = `${summary.length} segs`;
     document.getElementById('res-mass')!.textContent = `${summary.mass}`;
     document.getElementById('res-bounties')!.textContent = `${summary.bountiesCollected}`;
     document.getElementById('res-crown')!.textContent = `${summary.crownHoldSec.toFixed(1)}s`;
-    document.getElementById('res-hazards')!.textContent = `${summary.hazardsSurvived}`;
+    document.getElementById('res-gold')!.textContent = `+${summary.goldEarned} 🪙`;
     document.getElementById('res-best')!.textContent = `${summary.bestScore.toLocaleString()}`;
+
+    this.btnReviveAd.classList.toggle('hidden', !summary.canRevive);
+    this.btnBonusGoldAd.disabled = this.bonusGoldAdClaimed;
+    this.btnBonusGoldAd.textContent = this.bonusGoldAdClaimed
+      ? '✅ +150 GOLD CLAIMED!'
+      : '📺 WATCH AD (+150 BONUS GOLD)';
 
     this.resultsOverlay.classList.remove('hidden');
   }
@@ -585,6 +815,7 @@ class StarwyrmApp {
     this.hudScore.textContent = `SCORE ${s.score.toLocaleString()}${s.comboCount >= 3 ? ` (x${s.comboCount})` : ''}`;
     this.hudLength.textContent = `LEN ${s.length}`;
     this.hudMass.textContent = `MASS ${s.mass}`;
+    this.hudGold.textContent = `🪙 +${s.goldEarned}`;
     this.hudCrown.textContent = s.hasCrown ? `👑 CROWN HELD (${s.crownHoldSec.toFixed(0)}s)` : `👑 ${s.crownHolderName}`;
     this.hudThreat.textContent = `${s.threatLabel} • AI LV.${s.aiLevel}`;
 

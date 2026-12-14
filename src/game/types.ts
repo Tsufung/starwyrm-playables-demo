@@ -142,6 +142,8 @@ export interface RunSummary {
   crownHoldSec: number;
   hazardsSurvived: number;
   nearMisses: number;
+  goldEarned: number;
+  canRevive: boolean;
   timeSurvivedSec: number;
   causeOfDeath: string;
 }
@@ -152,6 +154,7 @@ export interface HudState {
   bestScore: number;
   length: number;
   mass: number;
+  goldEarned: number;
   boostEnergy: number;
   boostExhausted: boolean;
   isBoosting: boolean;
