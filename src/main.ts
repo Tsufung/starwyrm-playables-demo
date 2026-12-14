@@ -48,7 +48,6 @@ class StarwyrmApp {
   private hudLength!: HTMLElement;
   private hudMass!: HTMLElement;
   private hudGold!: HTMLElement;
-  private hudCrown!: HTMLElement;
   private hudThreat!: HTMLElement;
   private hudBanner!: HTMLElement;
   private boostFill!: HTMLElement;
@@ -159,8 +158,7 @@ class StarwyrmApp {
             <div id="hud-gold" class="hud-pill crown-pill">🪙 +0</div>
           </div>
           <div class="hud-score-row">
-            <div id="hud-crown" class="hud-pill crown-pill">👑 LEADER: —</div>
-            <div id="hud-threat" class="hud-pill threat-pill">SECTOR 1</div>
+            <div id="hud-threat" class="hud-pill threat-pill">SECTOR 1 • AI LV.1</div>
           </div>
         </div>
 
@@ -201,14 +199,14 @@ class StarwyrmApp {
             <div class="title-badge">COSMIC ARCADE ARENA</div>
             <h1 class="game-title">STARWYRM</h1>
             <p class="game-tagline">
-              Devour glowing motes, comets & moons to grow your cosmic wyrm. Slice smaller rivals in half, steal the Bounty Crown, and outlive solar flares & black holes!
+              Devour glowing motes, comets & moons to grow your crystalline Star-Dragon. Slice smaller rivals in half, dodge solar flares & black holes, and earn Gold to unlock apex skins!
             </p>
           </div>
 
           <div class="quick-legend">
             <div class="legend-item"><b>⚡ BOOST</b>Thread tight gaps</div>
-            <div class="legend-item"><b>🦷 BITE</b>Slice smaller rivals</div>
-            <div class="legend-item"><b>👑 CROWN</b>1.5x score chase</div>
+            <div class="legend-item"><b>🦷 SLICE</b>Devour smaller rivals</div>
+            <div class="legend-item"><b>🎨 SKINS</b>Upgrade Lv.1–5</div>
           </div>
 
           <div id="title-wallet-text" class="wallet-bar">
@@ -310,7 +308,7 @@ class StarwyrmApp {
             <div class="stat-card"><div class="stat-label">Length</div><div id="res-len" class="stat-val">0</div></div>
             <div class="stat-card"><div class="stat-label">Mass</div><div id="res-mass" class="stat-val">0</div></div>
             <div class="stat-card"><div class="stat-label">Bounties</div><div id="res-bounties" class="stat-val gold">0</div></div>
-            <div class="stat-card"><div class="stat-label">Crown Hold</div><div id="res-crown" class="stat-val gold">0.0s</div></div>
+            <div class="stat-card"><div class="stat-label">Hazards Survived</div><div id="res-hazards" class="stat-val">0</div></div>
             <div class="stat-card"><div class="stat-label">Gold Earned</div><div id="res-gold" class="stat-val gold">+0 🪙</div></div>
             <div class="stat-card"><div class="stat-label">Best Score</div><div id="res-best" class="stat-val gold">0</div></div>
           </div>
@@ -338,7 +336,6 @@ class StarwyrmApp {
     this.hudLength = document.getElementById('hud-length')!;
     this.hudMass = document.getElementById('hud-mass')!;
     this.hudGold = document.getElementById('hud-gold')!;
-    this.hudCrown = document.getElementById('hud-crown')!;
     this.hudThreat = document.getElementById('hud-threat')!;
     this.hudBanner = document.getElementById('hud-banner')!;
     this.boostFill = document.getElementById('boost-fill')!;
@@ -759,7 +756,7 @@ class StarwyrmApp {
         (h, i) => `
           <div class="hs-row">
             <span>#${i + 1} &nbsp; <b>${h.score.toLocaleString()} PTS</b></span>
-            <span style="color:#94a3b8;">Len ${h.length} • Mass ${h.mass} • 👑 ${h.crownSec}s</span>
+            <span style="color:#94a3b8;">Len ${h.length} • Mass ${h.mass} • Bounties ${h.bounties}</span>
           </div>
         `
       )
@@ -793,11 +790,11 @@ class StarwyrmApp {
 
     document.getElementById('res-badge')!.textContent = summary.isNewBest ? '★ NEW HIGH SCORE! ★' : 'RUN COMPLETE';
     document.getElementById('res-score')!.textContent = `${summary.score.toLocaleString()} PTS`;
-    document.getElementById('res-cause')!.textContent = `${summary.causeOfDeath} • Hazards Survived: ${summary.hazardsSurvived}`;
+    document.getElementById('res-cause')!.textContent = summary.causeOfDeath;
     document.getElementById('res-len')!.textContent = `${summary.length} segs`;
     document.getElementById('res-mass')!.textContent = `${summary.mass}`;
     document.getElementById('res-bounties')!.textContent = `${summary.bountiesCollected}`;
-    document.getElementById('res-crown')!.textContent = `${summary.crownHoldSec.toFixed(1)}s`;
+    document.getElementById('res-hazards')!.textContent = `${summary.hazardsSurvived}`;
     document.getElementById('res-gold')!.textContent = `+${summary.goldEarned} 🪙`;
     document.getElementById('res-best')!.textContent = `${summary.bestScore.toLocaleString()}`;
 
@@ -816,7 +813,6 @@ class StarwyrmApp {
     this.hudLength.textContent = `LEN ${s.length}`;
     this.hudMass.textContent = `MASS ${s.mass}`;
     this.hudGold.textContent = `🪙 +${s.goldEarned}`;
-    this.hudCrown.textContent = s.hasCrown ? `👑 CROWN HELD (${s.crownHoldSec.toFixed(0)}s)` : `👑 ${s.crownHolderName}`;
     this.hudThreat.textContent = `${s.threatLabel} • AI LV.${s.aiLevel}`;
 
     this.boostFill.style.width = `${s.boostEnergy}%`;

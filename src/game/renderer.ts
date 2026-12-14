@@ -153,11 +153,8 @@ export class CosmicRenderer {
     this.drawCallouts(ctx, world.callouts);
     ctx.restore();
 
-    // 5. Screen-space offscreen Crown Pointer + Compact Minimap
+    // 5. Screen-space Compact Minimap
     if (world.player && world.player.alive) {
-      if (world.crownHolder && world.crownHolder.alive && !world.crownHolder.isPlayer) {
-        this.drawCrownIndicator(ctx, w, h, world.player, world.crownHolder);
-      }
       this.drawMinimap(ctx, w, h, world);
     }
   }
@@ -629,11 +626,6 @@ export class CosmicRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Golden Bounty Crown floating above current high-scorer!
-    if (worm.hasCrown) {
-      this.drawCrownBadge(ctx, head.x, head.y - worm.radius * 1.9 - Math.sin(time * 5) * 4, worm.radius * 0.95);
-    }
-
     // Clear predator/prey scale + tactical TRAP indicator for rivals relative to player!
     if (!worm.isPlayer && player && player.alive) {
       const canBite = player.mass >= worm.mass * 1.08;
@@ -662,31 +654,6 @@ export class CosmicRenderer {
       ctx.fillText(tag, head.x, labelY);
     }
 
-    ctx.restore();
-  }
-
-  private drawCrownBadge(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.3)';
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 1.25, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#fef9c3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-size * 0.78, size * 0.45);
-    ctx.lineTo(-size * 0.85, -size * 0.38);
-    ctx.lineTo(-size * 0.32, size * 0.05);
-    ctx.lineTo(0, -size * 0.62);
-    ctx.lineTo(size * 0.32, size * 0.05);
-    ctx.lineTo(size * 0.85, -size * 0.38);
-    ctx.lineTo(size * 0.78, size * 0.45);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -727,60 +694,6 @@ export class CosmicRenderer {
     }
   }
 
-  private drawCrownIndicator(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    player: WormEntity,
-    crownHolder: WormEntity
-  ): void {
-    const dx = crownHolder.x - player.x;
-    const dy = crownHolder.y - player.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 380) return;
-
-    // Pin Crown Pointer strictly to the outer viewport edge so it never looks like an arena pickup!
-    const ang = Math.atan2(dy, dx);
-    const padX = 32;
-    const padY = 34;
-    const halfW = w * 0.5 - padX;
-    const halfH = h * 0.5 - padY;
-    const cos = Math.cos(ang);
-    const sin = Math.sin(ang);
-    const scaleX = Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : Infinity;
-    const scaleY = Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : Infinity;
-    const edgeDist = Math.min(scaleX, scaleY);
-    const ix = w * 0.5 + cos * edgeDist;
-    const iy = h * 0.5 + sin * edgeDist;
-
-    ctx.save();
-    ctx.translate(ix, iy);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.rotate(ang);
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.moveTo(24, 0);
-    ctx.lineTo(14, -6);
-    ctx.lineTo(14, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.rotate(-ang);
-
-    ctx.font = '800 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fde047';
-    ctx.fillText('👑', 0, 1);
-    ctx.restore();
-  }
-
   private drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number, world: RenderWorldView): void {
     const mapW = w < 640 ? 96 : 128;
     const mapH = Math.round(mapW * (ARENA_H / ARENA_W));
@@ -810,8 +723,8 @@ export class CosmicRenderer {
     // Worms
     for (const worm of world.worms) {
       if (!worm.alive) continue;
-      ctx.fillStyle = worm.isPlayer ? '#38bdf8' : worm.hasCrown ? '#facc15' : '#fb7185';
-      const r = worm.isPlayer ? 3.5 : worm.hasCrown ? 3.2 : 2.2;
+      ctx.fillStyle = worm.isPlayer ? '#38bdf8' : '#fb7185';
+      const r = worm.isPlayer ? 3.5 : 2.3;
       ctx.beginPath();
       ctx.arc(toMapX(worm.x), toMapY(worm.y), r, 0, Math.PI * 2);
       ctx.fill();

@@ -148,7 +148,6 @@ export class StarwyrmEngine {
   private bannerText = '';
   private bannerColor = '#38bdf8';
   private bannerTimer = 0;
-  private lastCrownHolderId = -1;
   private lastAnnouncedAiLevel = 1;
   private lastSummary: RunSummary | null = null;
 
@@ -402,7 +401,6 @@ export class StarwyrmEngine {
     this.blackHoleCooldown = 14.5;
     this.cometCooldown = 3.5;
     this.rivalSpawnCooldown = 1.5;
-    this.lastCrownHolderId = -1;
     this.lastAnnouncedAiLevel = 1;
     this.lastSummary = null;
 
@@ -938,10 +936,7 @@ export class StarwyrmEngine {
     // 6. Worm-vs-worm biting & collision
     this.resolveWormCombat();
 
-    // 7. Bounty Crown assignment & tracking
-    this.updateBountyCrown(dt);
-
-    // 8. Respawn ecosystem
+    // 7. Respawn ecosystem
     this.maintainEcosystem(dt, threat);
 
     // 9. Particles & callouts
@@ -1110,8 +1105,7 @@ export class StarwyrmEngine {
           threatDist = d;
           nearestThreat = other;
         } else if (w.mass >= other.mass * 1.08 && d < bestPreyDist) {
-          // Prioritize Crown holder or player when hunting!
-          const bonus = other.hasCrown ? 160 : other.isPlayer && aiLv >= 3 ? 85 : 0;
+          const bonus = other.isPlayer && aiLv >= 3 ? 85 : 0;
           if (!bestPrey || d - bonus < bestPreyDist) {
             bestPreyDist = d - bonus;
             bestPrey = other;
@@ -1161,7 +1155,7 @@ export class StarwyrmEngine {
           wantBoost = dTarget > 110 && dTarget < 360 && w.boostEnergy > 32;
         }
       } else if (bestPrey) {
-        w.aiState = bestPrey.hasCrown ? 'CROWN_CHASE' : 'HUNT';
+        w.aiState = 'HUNT';
         if (aiLv >= 3) {
           // Predictive intercept ahead of prey's movement!
           const d = Math.hypot(bestPrey.x - w.x, bestPrey.y - w.y);
@@ -1346,9 +1340,8 @@ export class StarwyrmEngine {
   }
 
   private consumeFood(w: WormEntity, f: CelestialFood): void {
-    const crownMul = w.hasCrown ? 1.5 : 1.0;
     w.mass += f.massValue;
-    const pts = Math.round(f.scoreValue * crownMul);
+    const pts = Math.round(f.scoreValue);
     w.score += pts;
     w.boostEnergy = Math.min(w.maxBoostEnergy, w.boostEnergy + f.boostRefill);
     if (f.kind !== 'MOTE') {
@@ -1600,8 +1593,6 @@ export class StarwyrmEngine {
     const hitPt = victim.segments[Math.min(cutIndex, victim.segments.length - 1)] || { x: victim.x, y: victim.y };
     this.spawnBurst(hitPt.x, hitPt.y, victim.palette.head, 20, 260, true);
 
-    const stoleCrown = victim.hasCrown && isFullKill;
-
     if (isFullKill) {
       victim.alive = false;
       attacker.score += 180;
@@ -1622,19 +1613,13 @@ export class StarwyrmEngine {
       this.hitStopTimer = 0.055;
       this.addShake(11);
       this.bountiesCollected++;
-      if (stoleCrown) {
-        attacker.score += 300;
-        this.audio.playCrownSteal();
-        this.showBanner('👑 CROWN STOLEN! +300 BONUS!', '#facc15', 2.8);
-      } else {
-        this.addCallout(
-          hitPt.x,
-          hitPt.y - 18,
-          isFullKill ? `DEVOURED ${victim.name.toUpperCase()}! +180` : 'SLICED IN HALF! +120',
-          '#4ade80',
-          1.25
-        );
-      }
+      this.addCallout(
+        hitPt.x,
+        hitPt.y - 18,
+        isFullKill ? `DEVOURED ${victim.name.toUpperCase()}! +180` : 'SLICED IN HALF! +120',
+        '#4ade80',
+        1.25
+      );
       this.checkPlayerMilestones();
     }
   }
@@ -1681,30 +1666,6 @@ export class StarwyrmEngine {
       this.lastSummary = summary;
       this.onRunEnd(summary);
       this.emitHud();
-    }
-  }
-
-  private updateBountyCrown(dt: number): void {
-    let leader: WormEntity | null = null;
-    for (const w of this.worms) {
-      w.hasCrown = false;
-      if (!w.alive) continue;
-      if (!leader || w.score > leader.score) {
-        leader = w;
-      }
-    }
-    if (leader) {
-      leader.hasCrown = true;
-      leader.crownPulse += dt * 4;
-      if (leader.isPlayer && this.phase === 'PLAYING') {
-        this.crownHoldSec += dt;
-        leader.score += dt * 8; // Passive crown prestige points
-        if (this.lastCrownHolderId !== leader.id && this.lastCrownHolderId !== -1) {
-          this.audio.playCrownSteal();
-          this.showBanner('👑 YOU CLAIMED THE COSMIC CROWN! (1.5x SCORE)', '#facc15', 2.6);
-        }
-      }
-      this.lastCrownHolderId = leader.id;
     }
   }
 
