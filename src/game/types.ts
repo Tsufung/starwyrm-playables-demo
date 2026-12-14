@@ -61,9 +61,12 @@ export interface WormEntity {
   hasCrown: boolean;
   crownPulse: number;
   // AI fields
-  aiState: 'FORAGE' | 'HUNT' | 'FLEE' | 'CROWN_CHASE';
+  aiState: 'FORAGE' | 'HUNT' | 'FLEE' | 'CROWN_CHASE' | 'TRAP';
+  aiTier: number; // 1..5 scales with level & score
   aiDecisionTimer: number;
   aiWanderAngle: number;
+  aiTrapPhase: number;
+  aiCoilDir: 1 | -1;
 }
 
 export interface SpaceMine {
@@ -159,6 +162,7 @@ export interface HudState {
   hazardsSurvived: number;
   threatLevel: number;
   threatLabel: string;
+  aiLevel: number;
   bannerText: string;
   bannerColor: string;
   comboCount: number;

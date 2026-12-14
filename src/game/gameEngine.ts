@@ -145,6 +145,7 @@ export class StarwyrmEngine {
   private bannerColor = '#38bdf8';
   private bannerTimer = 0;
   private lastCrownHolderId = -1;
+  private lastAnnouncedAiLevel = 1;
   private lastSummary: RunSummary | null = null;
 
   // Inputs
@@ -346,6 +347,7 @@ export class StarwyrmEngine {
     this.cometCooldown = 3.5;
     this.rivalSpawnCooldown = 1.5;
     this.lastCrownHolderId = -1;
+    this.lastAnnouncedAiLevel = 1;
     this.lastSummary = null;
 
     if (withPlayer) {
@@ -428,8 +430,11 @@ export class StarwyrmEngine {
       hasCrown: false,
       crownPulse: 0,
       aiState: 'FORAGE',
+      aiTier: this.getAiLevel(),
       aiDecisionTimer: 0.2 + Math.random() * 0.6,
       aiWanderAngle: angle,
+      aiTrapPhase: 0,
+      aiCoilDir: Math.random() < 0.5 ? 1 : -1,
     };
     this.worms.push(worm);
     return worm;
@@ -639,7 +644,13 @@ export class StarwyrmEngine {
   }
 
   private getThreatLevel(): number {
-    return Math.min(5, 1 + Math.floor(this.runTime / 28));
+    const scoreTier = this.player ? Math.floor(this.player.score / 900) : 0;
+    const timeTier = Math.floor(this.runTime / 26);
+    return Math.min(5, 1 + Math.max(scoreTier, timeTier));
+  }
+
+  private getAiLevel(): number {
+    return this.getThreatLevel();
   }
 
   private getThreatLabel(level: number): string {
@@ -843,6 +854,21 @@ export class StarwyrmEngine {
 
     const threat = this.getThreatLevel();
     this.audio.setIntensity((threat - 1) / 4);
+    if (this.phase === 'PLAYING' && threat > this.lastAnnouncedAiLevel) {
+      this.lastAnnouncedAiLevel = threat;
+      const aiNotices = [
+        '',
+        '',
+        '🧠 AI LV.2 • EVASIVE DODGERS!',
+        '🧠 AI LV.3 • PREDICTIVE HUNTERS!',
+        '🧠 AI LV.4 • CUTOFF & COIL TRAPS!',
+        '🧠 AI LV.5 • APEX TACTICIANS!',
+      ];
+      if (aiNotices[threat]) {
+        this.audio.playMilestone();
+        this.showBanner(aiNotices[threat], '#f472b6', 2.8);
+      }
+    }
 
     // 1. Update player input
     if (this.player && this.player.alive && this.phase === 'PLAYING') {
@@ -944,43 +970,104 @@ export class StarwyrmEngine {
   }
 
   private updateRivalAI(w: WormEntity, dt: number): void {
+    const aiLv = this.getAiLevel();
+    w.aiTier = aiLv;
     w.aiDecisionTimer -= dt;
     let wantBoost = false;
 
-    // 1. Urgent arena border avoidance
-    const margin = 190;
+    // 1. Smart Arena Boundary Avoidance (tighter margin at higher AI levels so they can herd near rim!)
+    const margin = aiLv >= 3 ? 145 : 195;
     if (Math.abs(w.x) > ARENA_HALF_W - margin || Math.abs(w.y) > ARENA_HALF_H - margin) {
       w.targetAngle = Math.atan2(-w.y, -w.x);
-      this.applyBoostLogic(w, false, dt);
+      this.applyBoostLogic(w, aiLv >= 3 && (Math.abs(w.x) > ARENA_HALF_W - 85 || Math.abs(w.y) > ARENA_HALF_H - 85), dt);
       return;
     }
 
-    // 2. Dodge nearby armed mines or black holes
+    // 2. Proactive Solar Flare Telegraph & Active Beam Dodging (AI Lv.2+)
+    if (aiLv >= 2) {
+      for (const fl of this.flares) {
+        if (fl.phase === 'FADING') continue;
+        const distToLine = fl.axis === 'H' ? w.y - fl.pos : w.x - fl.pos;
+        const dangerHalf = fl.width * 0.56 + w.radius + (aiLv >= 4 ? 55 : 28);
+        if (Math.abs(distToLine) < dangerHalf) {
+          const escapeDir = distToLine >= 0 ? 1 : -1;
+          w.targetAngle = fl.axis === 'H' ? (escapeDir > 0 ? Math.PI / 2 : -Math.PI / 2) : (escapeDir > 0 ? 0 : Math.PI);
+          w.aiState = 'FLEE';
+          this.applyBoostLogic(w, fl.timer < 1.1 && w.boostEnergy > 18, dt);
+          return;
+        }
+      }
+    }
+
+    // 3. Space Mine & Black Hole Predictive Evasion (stronger lookahead at higher AI levels)
+    const lookAhead = 0.25 + aiLv * 0.14;
+    const futureX = w.x + Math.cos(w.angle) * w.speed * lookAhead;
+    const futureY = w.y + Math.sin(w.angle) * w.speed * lookAhead;
+
     for (const m of this.mines) {
-      const d = Math.hypot(w.x - m.x, w.y - m.y);
-      if (d < m.radius + w.radius + 95) {
-        w.targetAngle = Math.atan2(w.y - m.y, w.x - m.x);
-        this.applyBoostLogic(w, d < m.radius + w.radius + 45, dt);
+      const dNow = Math.hypot(w.x - m.x, w.y - m.y);
+      const dFut = Math.hypot(futureX - m.x, futureY - m.y);
+      const safeR = m.radius + w.radius + (aiLv >= 3 ? 88 : 65);
+      if (dNow < safeR || (aiLv >= 2 && dFut < safeR * 0.9)) {
+        const away = Math.atan2(w.y - m.y, w.x - m.x);
+        // Smooth tangent sidestep at higher AI levels instead of clumsy 180 flip
+        w.targetAngle = aiLv >= 3 ? wrapAngle(away + w.aiCoilDir * 0.42) : away;
+        this.applyBoostLogic(w, dNow < m.radius + w.radius + 42 && w.boostEnergy > 20, dt);
         return;
       }
     }
+
     for (const bh of this.blackHoles) {
       const d = Math.hypot(w.x - bh.x, w.y - bh.y);
-      if (d < bh.pullRadius + 40) {
-        w.targetAngle = Math.atan2(w.y - bh.y, w.x - bh.x);
-        this.applyBoostLogic(w, true, dt);
+      if (d < bh.pullRadius + (aiLv >= 3 ? 55 : 25)) {
+        const away = Math.atan2(w.y - bh.y, w.x - bh.x);
+        w.targetAngle = wrapAngle(away + w.aiCoilDir * (aiLv >= 3 ? 0.35 : 0));
+        this.applyBoostLogic(w, d < bh.pullRadius * 0.85 && w.boostEnergy > 15, dt);
         return;
       }
     }
 
-    if (w.aiDecisionTimer <= 0) {
-      w.aiDecisionTimer = 0.28 + Math.random() * 0.35;
+    // 4. Body-Segment Collision Avoidance vs Larger/Equal Rivals (AI Lv.2+)
+    if (aiLv >= 2) {
+      let dangerX = 0;
+      let dangerY = 0;
+      let nearestSegDist = aiLv >= 4 ? 175 : 130;
+      let foundDanger = false;
 
-      // Check threats & prey
+      for (const other of this.worms) {
+        if (!other.alive || other.id === w.id) continue;
+        // Avoid body of any rival we CANNOT cleanly bite
+        if (w.mass >= other.mass * 1.1) continue;
+        const step = Math.max(1, Math.floor(other.segments.length / 16));
+        for (let i = 0; i < other.segments.length; i += step) {
+          const seg = other.segments[i];
+          const d = Math.hypot(futureX - seg.x, futureY - seg.y);
+          if (d < nearestSegDist) {
+            nearestSegDist = d;
+            dangerX = seg.x;
+            dangerY = seg.y;
+            foundDanger = true;
+          }
+        }
+      }
+
+      if (foundDanger) {
+        w.aiState = 'FLEE';
+        w.targetAngle = Math.atan2(w.y - dangerY, w.x - dangerX);
+        this.applyBoostLogic(w, nearestSegDist < 95 && w.boostEnergy > 25, dt);
+        return;
+      }
+    }
+
+    // 5. High-Level Tactical Decision Brain (faster thinking at higher levels!)
+    if (w.aiDecisionTimer <= 0) {
+      w.aiDecisionTimer = Math.max(0.11, 0.42 - aiLv * 0.065) + Math.random() * 0.14;
+
       let nearestThreat: WormEntity | null = null;
-      let threatDist = 340;
-      let nearestPrey: WormEntity | null = null;
-      let preyDist = 420;
+      let threatDist = 300 + aiLv * 30;
+      let bestPrey: WormEntity | null = null;
+      let bestPreyDist = 420 + aiLv * 55;
+      let trapTarget: WormEntity | null = null;
 
       for (const other of this.worms) {
         if (!other.alive || other.id === w.id) continue;
@@ -988,29 +1075,80 @@ export class StarwyrmEngine {
         if (other.mass >= w.mass * 1.1 && d < threatDist) {
           threatDist = d;
           nearestThreat = other;
-        } else if (w.mass >= other.mass * 1.12 && d < preyDist) {
-          preyDist = d;
-          nearestPrey = other;
+        } else if (w.mass >= other.mass * 1.08 && d < bestPreyDist) {
+          // Prioritize Crown holder or player when hunting!
+          const bonus = other.hasCrown ? 160 : other.isPlayer && aiLv >= 3 ? 85 : 0;
+          if (!bestPrey || d - bonus < bestPreyDist) {
+            bestPreyDist = d - bonus;
+            bestPrey = other;
+          }
+        }
+        // AI Lv.4+: Can set a Cutoff / Coil Trap against player or equal/slightly larger rivals!
+        if (
+          aiLv >= 4 &&
+          other.isPlayer &&
+          w.length >= 16 &&
+          d < 440 &&
+          w.mass >= other.mass * 0.88
+        ) {
+          trapTarget = other;
         }
       }
 
-      if (nearestThreat) {
+      if (nearestThreat && threatDist < 240) {
+        // Evasive juke: sidestep perpendicular if threat is charging fast!
         w.aiState = 'FLEE';
-        w.targetAngle = Math.atan2(w.y - nearestThreat.y, w.x - nearestThreat.x);
-        wantBoost = threatDist < 210 && w.boostEnergy > 35;
-      } else if (nearestPrey) {
-        w.aiState = 'HUNT';
-        w.targetAngle = Math.atan2(nearestPrey.y - w.y, nearestPrey.x - w.x);
-        wantBoost = preyDist < 240 && w.boostEnergy > 45;
+        const away = Math.atan2(w.y - nearestThreat.y, w.x - nearestThreat.x);
+        const juke = aiLv >= 3 ? w.aiCoilDir * 0.55 : 0;
+        w.targetAngle = wrapAngle(away + juke);
+        wantBoost = threatDist < 195 && w.boostEnergy > 28;
+      } else if (trapTarget && (aiLv >= 5 || (aiLv === 4 && Math.random() < 0.65))) {
+        // TRAP TACTIC (AI Lv.4-5):
+        // Phase A: Boost ahead of target's nose to CUT OFF their path!
+        // Phase B: Once ahead/close, SWERVE ACROSS / COIL around them!
+        w.aiState = 'TRAP';
+        const dTarget = Math.hypot(trapTarget.x - w.x, trapTarget.y - w.y);
+        const leadDist = clamp(dTarget * 0.62, 75, 220);
+        const interceptX = trapTarget.x + Math.cos(trapTarget.angle) * leadDist;
+        const interceptY = trapTarget.y + Math.sin(trapTarget.angle) * leadDist;
+
+        const angToTarget = Math.atan2(trapTarget.y - w.y, trapTarget.x - w.x);
+        const isAhead = Math.cos(wrapAngle(angToTarget - trapTarget.angle)) < -0.25;
+
+        if (isAhead && dTarget < 180) {
+          // Swerve sharply across the player's nose to spring the trap!
+          w.targetAngle = wrapAngle(trapTarget.angle + w.aiCoilDir * (Math.PI * 0.62));
+          wantBoost = w.boostEnergy > 22;
+        } else {
+          // Sprint parallel/ahead to cut off their lane (or herd toward rim/mine)
+          const flankX = interceptX + Math.cos(trapTarget.angle + w.aiCoilDir * 1.2) * 58;
+          const flankY = interceptY + Math.sin(trapTarget.angle + w.aiCoilDir * 1.2) * 58;
+          w.targetAngle = Math.atan2(flankY - w.y, flankX - w.x);
+          wantBoost = dTarget > 110 && dTarget < 360 && w.boostEnergy > 32;
+        }
+      } else if (bestPrey) {
+        w.aiState = bestPrey.hasCrown ? 'CROWN_CHASE' : 'HUNT';
+        if (aiLv >= 3) {
+          // Predictive intercept ahead of prey's movement!
+          const d = Math.hypot(bestPrey.x - w.x, bestPrey.y - w.y);
+          const lead = clamp(d * 0.45, 35, 165);
+          const px = bestPrey.x + Math.cos(bestPrey.angle) * lead;
+          const py = bestPrey.y + Math.sin(bestPrey.angle) * lead;
+          w.targetAngle = Math.atan2(py - w.y, px - w.x);
+          wantBoost = d < 280 && w.boostEnergy > 30;
+        } else {
+          w.targetAngle = Math.atan2(bestPrey.y - w.y, bestPrey.x - w.x);
+          wantBoost = Math.hypot(bestPrey.x - w.x, bestPrey.y - w.y) < 220 && w.boostEnergy > 45;
+        }
       } else {
-        // Forage nearest high-value celestial body
+        // Smart foraging: prioritize Bounty Orbs & Nebula Cores
         w.aiState = 'FORAGE';
         let bestFood: CelestialFood | null = null;
         let bestScore = -Infinity;
         for (const f of this.foods) {
           const d = Math.hypot(f.x - w.x, f.y - w.y);
-          if (d > 520) continue;
-          const val = f.scoreValue * 2.5 - d * 0.45;
+          if (d > 560) continue;
+          const val = f.scoreValue * (aiLv >= 3 ? 3.2 : 2.2) - d * 0.45;
           if (val > bestScore) {
             bestScore = val;
             bestFood = f;
@@ -1018,11 +1156,18 @@ export class StarwyrmEngine {
         }
         if (bestFood) {
           w.targetAngle = Math.atan2(bestFood.y - w.y, bestFood.x - w.x);
+          wantBoost =
+            aiLv >= 3 &&
+            (bestFood.kind === 'BOUNTY_ORB' || bestFood.kind === 'NEBULA_CORE') &&
+            Math.hypot(bestFood.x - w.x, bestFood.y - w.y) < 220 &&
+            w.boostEnergy > 55;
         } else {
           w.aiWanderAngle += (Math.random() - 0.5) * 1.1;
           w.targetAngle = w.aiWanderAngle;
         }
       }
+    } else if (w.aiState === 'TRAP' && w.boostEnergy > 24) {
+      wantBoost = true;
     }
 
     this.applyBoostLogic(w, wantBoost, dt);
@@ -1037,11 +1182,13 @@ export class StarwyrmEngine {
 
     // Larger worms feel slightly heavier yet faster when boosting
     const sizeSpeedPenalty = clamp(1 - (w.radius - 14) * 0.009, 0.8, 1.0);
-    w.baseSpeed = (w.isPlayer ? 245 : 215) * sizeSpeedPenalty;
+    const aiSpeedBoost = w.isPlayer ? 1 : 1 + (w.aiTier - 1) * 0.032;
+    w.baseSpeed = (w.isPlayer ? 245 : 212 * aiSpeedBoost) * sizeSpeedPenalty;
     const targetSpeed = w.boosting ? w.baseSpeed * 1.66 : w.baseSpeed;
     w.speed += (targetSpeed - w.speed) * Math.min(1, dt * 10);
 
-    const turnRate = (w.boosting ? 4.3 : 5.4) * clamp(1 - (w.radius - 14) * 0.012, 0.68, 1.0);
+    const aiTurnMul = w.isPlayer ? 1 : 0.88 + w.aiTier * 0.06;
+    const turnRate = (w.boosting ? 4.3 : 5.4) * aiTurnMul * clamp(1 - (w.radius - 14) * 0.012, 0.68, 1.0);
     w.angle = moveAngleToward(w.angle, w.targetAngle, turnRate * dt);
 
     let vx = Math.cos(w.angle) * w.speed;
@@ -1595,6 +1742,7 @@ export class StarwyrmEngine {
       hazardsSurvived: this.hazardsSurvived,
       threatLevel: threat,
       threatLabel: this.getThreatLabel(threat),
+      aiLevel: this.getAiLevel(),
       bannerText: this.bannerTimer > 0 ? this.bannerText : '',
       bannerColor: this.bannerColor,
       comboCount: this.comboCount,

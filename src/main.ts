@@ -586,7 +586,7 @@ class StarwyrmApp {
     this.hudLength.textContent = `LEN ${s.length}`;
     this.hudMass.textContent = `MASS ${s.mass}`;
     this.hudCrown.textContent = s.hasCrown ? `👑 CROWN HELD (${s.crownHoldSec.toFixed(0)}s)` : `👑 ${s.crownHolderName}`;
-    this.hudThreat.textContent = `${s.threatLabel}`;
+    this.hudThreat.textContent = `${s.threatLabel} • AI LV.${s.aiLevel}`;
 
     this.boostFill.style.width = `${s.boostEnergy}%`;
     this.boostFill.classList.toggle('exhausted', s.boostExhausted);

@@ -591,15 +591,31 @@ export class CosmicRenderer {
       this.drawCrownBadge(ctx, head.x, head.y - worm.radius * 1.9 - Math.sin(time * 5) * 4, worm.radius * 0.95);
     }
 
-    // Clear predator/prey scale indicator for rivals relative to player!
+    // Clear predator/prey scale + tactical TRAP indicator for rivals relative to player!
     if (!worm.isPlayer && player && player.alive) {
       const canBite = player.mass >= worm.mass * 1.08;
       const isThreat = worm.mass >= player.mass * 1.08;
+      const isTrapping = worm.aiState === 'TRAP';
+      if (isTrapping) {
+        ctx.strokeStyle = 'rgba(244, 114, 182, 0.78)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, worm.radius * 1.7 + Math.sin(time * 12) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       const labelY = head.y + worm.radius * 1.85 + 8;
-      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+      ctx.font = '800 12px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = canBite ? '#4ade80' : isThreat ? '#fb7185' : '#e2e8f0';
-      const tag = canBite ? `BITE! ${Math.round(worm.mass)}` : isThreat ? `DANGER ${Math.round(worm.mass)}` : `${worm.name} ${Math.round(worm.mass)}`;
+      ctx.fillStyle = isTrapping ? '#f472b6' : canBite ? '#4ade80' : isThreat ? '#fb7185' : '#e2e8f0';
+      const tag = isTrapping
+        ? `TRAP! ${Math.round(worm.mass)}`
+        : canBite
+        ? `BITE! ${Math.round(worm.mass)}`
+        : isThreat
+        ? `DANGER ${Math.round(worm.mass)}`
+        : `${worm.name} ${Math.round(worm.mass)}`;
       ctx.fillText(tag, head.x, labelY);
     }
 
