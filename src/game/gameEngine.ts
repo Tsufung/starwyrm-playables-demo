@@ -370,9 +370,6 @@ export class StarwyrmEngine {
     for (let i = 0; i < 18; i++) this.spawnFood('ASTEROID');
     for (let i = 0; i < 6; i++) this.spawnFood('MOON');
     for (let i = 0; i < 3; i++) this.spawnFood('NEBULA_CORE');
-
-    // Initial readable Space Mines
-    for (let i = 0; i < 6; i++) this.spawnMine(true);
   }
 
   private computeLength(mass: number): number {
@@ -562,27 +559,6 @@ export class StarwyrmEngine {
       rot: Math.random() * Math.PI * 2,
       rotSpeed: (Math.random() - 0.5) * 1.8,
       ttl: kind === 'BOUNTY_ORB' ? 18 : kind === 'COMET' ? 14 : undefined,
-    });
-  }
-
-  private spawnMine(instant = false): void {
-    let x = 0;
-    let y = 0;
-    for (let i = 0; i < 20; i++) {
-      x = (Math.random() - 0.5) * (ARENA_HALF_W * 1.72);
-      y = (Math.random() - 0.5) * (ARENA_HALF_H * 1.72);
-      if (!this.player || Math.hypot(x - this.player.x, y - this.player.y) > 290) break;
-    }
-    this.mines.push({
-      id: this.nextId++,
-      x,
-      y,
-      vx: (Math.random() - 0.5) * 26,
-      vy: (Math.random() - 0.5) * 26,
-      radius: 21,
-      pulse: Math.random() * Math.PI * 2,
-      armTimer: instant ? 0 : 1.6,
-      nearMissCooldown: 0,
     });
   }
 
@@ -1506,8 +1482,12 @@ export class StarwyrmEngine {
       for (const target of this.worms) {
         if (!target.alive || target.id === attacker.id || target.invulnTimer > 0) continue;
 
-        const canBite = attacker.mass >= target.mass * 1.08;
-        const isSmaller = target.mass >= attacker.mass * 1.08;
+        const canBite = attacker.isPlayer
+          ? attacker.mass >= target.mass * 0.95
+          : attacker.mass >= target.mass * 1.08;
+        const isSmaller = attacker.isPlayer
+          ? target.mass >= attacker.mass * 1.12
+          : target.mass >= attacker.mass * 1.08;
 
         // Check attacker head against target segments
         for (let i = 0; i < target.segments.length; i++) {
@@ -1690,12 +1670,6 @@ export class StarwyrmEngine {
     if (this.cometCooldown <= 0) {
       this.cometCooldown = Math.max(2.4, 5.2 - threat * 0.5);
       this.spawnFood('COMET');
-    }
-
-    // Escalate mines gently with threat
-    const desiredMines = Math.min(12, 5 + threat);
-    if (this.mines.length < desiredMines && Math.random() < dt * 0.45) {
-      this.spawnMine(false);
     }
   }
 

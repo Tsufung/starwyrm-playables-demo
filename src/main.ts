@@ -132,7 +132,7 @@ class StarwyrmApp {
 
         <div id="first-hint" class="first-hint-toast hidden">
           <b>STEER:</b> WASD / Arrows / Mouse / Touch Stick &nbsp;•&nbsp; <b>BOOST:</b> SPACE / Click / Boost Button<br/>
-          Eat celestials to grow • <span style="color:#4ade80">Bite smaller rivals in half</span> • Dodge red giants & cosmic hazards!
+          Eat celestials to grow • <span style="color:#4ade80">Slice smaller rivals</span> • Dodge Solar Flares, Black Holes & red giants!
         </div>
 
         <div class="boost-bar-wrap">

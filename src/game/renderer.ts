@@ -480,110 +480,153 @@ export class CosmicRenderer {
       ctx.globalAlpha = 0.55;
     }
 
-    // Subtle boost aura along spine
-    if (worm.boosting) {
-      ctx.strokeStyle = worm.palette.glow;
-      ctx.lineWidth = worm.radius * 2.55;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha *= 0.34;
-      ctx.beginPath();
-      for (let i = 0; i < segs.length; i += 2) {
-        if (i === 0) ctx.moveTo(segs[i].x, segs[i].y);
-        else ctx.lineTo(segs[i].x, segs[i].y);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = worm.invulnTimer > 0 ? 0.7 : 1;
+    // Luminous energy spine ribbon connecting segments
+    ctx.strokeStyle = worm.palette.glow;
+    ctx.lineWidth = Math.max(3, worm.radius * (worm.boosting ? 0.95 : 0.52));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = worm.boosting ? 0.55 : 0.3;
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i++) {
+      if (i === 0) ctx.moveTo(segs[i].x, segs[i].y);
+      else ctx.lineTo(segs[i].x, segs[i].y);
     }
+    ctx.stroke();
+    ctx.globalAlpha = worm.invulnTimer > 0 ? 0.72 : 1;
 
-    // Draw tail -> neck segments with smooth taper & glowing spine nodes
+    // Draw tail -> neck crystalline Star-Dragon armor plates (100% original silhouette!)
     for (let i = segs.length - 1; i >= 1; i--) {
       const s = segs[i];
+      const prev = segs[i - 1];
+      const segAngle = Math.atan2(prev.y - s.y, prev.x - s.x);
       const frac = 1 - i / Math.max(1, segs.length);
-      const taper = 0.48 + 0.52 * Math.pow(frac, 0.55);
+      const taper = 0.36 + 0.64 * Math.pow(frac, 0.58);
       const r = worm.radius * taper;
       const isAlt = i % 2 === 0;
 
-      // Outer glow halo
-      ctx.fillStyle = worm.palette.glow;
-      ctx.globalAlpha = worm.boosting ? 0.32 : 0.16;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, r * 1.38, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(segAngle);
 
-      // Core segment body
-      ctx.globalAlpha = 1;
+      // Swept side energy fins every 3rd plate
+      if (i % 3 === 1 && i < segs.length - 2) {
+        const finSpan = r * (1.75 + 0.18 * Math.sin(time * 8 - i * 0.6));
+        ctx.fillStyle = worm.palette.glow;
+        ctx.globalAlpha = worm.boosting ? 0.65 : 0.38;
+        for (const sign of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 0.35, sign * r * 0.55);
+          ctx.lineTo(-r * 0.95, sign * finSpan);
+          ctx.lineTo(-r * 0.8, sign * r * 0.35);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Armored hexagonal/diamond crystal plate
       ctx.fillStyle = isAlt ? worm.palette.bodyA : worm.palette.bodyB;
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.moveTo(r * 1.15, 0);
+      ctx.lineTo(r * 0.25, r * 0.92);
+      ctx.lineTo(-r * 0.95, r * 0.58);
+      ctx.lineTo(-r * 1.15, 0);
+      ctx.lineTo(-r * 0.95, -r * 0.58);
+      ctx.lineTo(r * 0.25, -r * 0.92);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
-      // Glossy specular highlight on each cosmic segment
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      // Inner glowing star-core ridge
+      ctx.fillStyle = isAlt ? '#ffffff' : worm.palette.head;
+      ctx.globalAlpha = 0.68;
       ctx.beginPath();
-      ctx.arc(s.x - r * 0.25, s.y - r * 0.25, r * 0.36, 0, Math.PI * 2);
+      ctx.moveTo(r * 0.55, 0);
+      ctx.lineTo(0, r * 0.28);
+      ctx.lineTo(-r * 0.55, 0);
+      ctx.lineTo(0, -r * 0.28);
+      ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
 
-    // Draw expressive Head
+    // Draw original Star-Dragon / Cyber-Leviathan Head
     const head = segs[0];
     ctx.save();
     ctx.translate(head.x, head.y);
     ctx.rotate(worm.angle);
 
-    const hr = worm.radius * 1.12;
-    const biteOpen = worm.biteAnimTimer > 0 ? Math.sin((worm.biteAnimTimer / 0.24) * Math.PI) * 0.5 : 0.12;
+    const hr = worm.radius * 1.16;
+    const biteOpen = worm.biteAnimTimer > 0 ? Math.sin((worm.biteAnimTimer / 0.24) * Math.PI) * 0.45 : 0.08;
 
-    // Head bloom
+    // Head glow aura
     ctx.fillStyle = worm.palette.glow;
-    ctx.globalAlpha = worm.boosting ? 0.5 : 0.28;
+    ctx.globalAlpha = worm.boosting ? 0.52 : 0.28;
     ctx.beginPath();
-    ctx.arc(0, 0, hr * 1.65, 0, Math.PI * 2);
+    ctx.arc(0, 0, hr * 1.75, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Animated energy mandibles (bite feel!)
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(2.5, hr * 0.17);
-    ctx.lineCap = 'round';
+    // Swept crystalline dragon horns
+    ctx.fillStyle = '#fef08a';
     for (const sign of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(hr * 0.55, sign * hr * 0.45);
-      ctx.quadraticCurveTo(
-        hr * 1.15,
-        sign * hr * (0.62 + biteOpen * 0.45),
-        hr * 1.35,
-        sign * hr * (0.18 + biteOpen * 0.55)
-      );
-      ctx.stroke();
+      ctx.moveTo(-hr * 0.25, sign * hr * 0.55);
+      ctx.lineTo(-hr * 1.55, sign * hr * 1.25);
+      ctx.lineTo(-hr * 0.85, sign * hr * 0.35);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Head shell
+    // Plasma fangs (snap open on bite!)
+    ctx.fillStyle = '#ffffff';
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hr * 0.72, sign * hr * (0.28 + biteOpen * 0.35));
+      ctx.lineTo(hr * 1.55, sign * hr * (0.12 + biteOpen * 0.45));
+      ctx.lineTo(hr * 0.85, sign * hr * (0.58 + biteOpen * 0.35));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Angular armored star-dragon prow head
     ctx.fillStyle = worm.palette.head;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, hr * 1.12, hr * 0.96, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(hr * 1.32, 0);
+    ctx.lineTo(hr * 0.35, hr * 0.92);
+    ctx.lineTo(-hr * 0.82, hr * 0.78);
+    ctx.lineTo(-hr * 1.05, 0);
+    ctx.lineTo(-hr * 0.82, -hr * 0.78);
+    ctx.lineTo(hr * 0.35, -hr * 0.92);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Expressive glowing eyes
+    // Glowing angular cyber-visor eyes (distinct from cartoon round eyes)
+    ctx.fillStyle = '#fef08a';
     for (const sign of [-1, 1]) {
-      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.ellipse(hr * 0.34, sign * hr * 0.44, hr * 0.32, hr * 0.25, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = worm.palette.eye;
-      ctx.beginPath();
-      ctx.arc(hr * 0.44, sign * hr * 0.44, hr * 0.15, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(hr * 0.48, sign * hr * 0.39, hr * 0.06, 0, Math.PI * 2);
+      ctx.moveTo(hr * 0.65, sign * hr * 0.22);
+      ctx.lineTo(hr * 0.15, sign * hr * 0.62);
+      ctx.lineTo(-hr * 0.12, sign * hr * 0.42);
+      ctx.lineTo(hr * 0.28, sign * hr * 0.18);
+      ctx.closePath();
       ctx.fill();
     }
+
+    // Forehead crystal emblem
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(hr * 0.45, 0);
+    ctx.lineTo(0, hr * 0.18);
+    ctx.lineTo(-hr * 0.35, 0);
+    ctx.lineTo(0, -hr * 0.18);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
 
     // Golden Bounty Crown floating above current high-scorer!
@@ -696,34 +739,41 @@ export class CosmicRenderer {
     const dist = Math.hypot(dx, dy);
     if (dist < 380) return;
 
+    // Pin Crown Pointer strictly to the outer viewport edge so it never looks like an arena pickup!
     const ang = Math.atan2(dy, dx);
-    const pad = 54;
-    const rx = w * 0.5 - pad;
-    const ry = h * 0.5 - pad;
-    const ix = w * 0.5 + Math.cos(ang) * Math.min(rx, ry * 1.15);
-    const iy = h * 0.5 + Math.sin(ang) * Math.min(ry, rx * 0.85);
+    const padX = 32;
+    const padY = 34;
+    const halfW = w * 0.5 - padX;
+    const halfH = h * 0.5 - padY;
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    const scaleX = Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : Infinity;
+    const scaleY = Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : Infinity;
+    const edgeDist = Math.min(scaleX, scaleY);
+    const ix = w * 0.5 + cos * edgeDist;
+    const iy = h * 0.5 + sin * edgeDist;
 
     ctx.save();
     ctx.translate(ix, iy);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.rotate(ang);
     ctx.fillStyle = '#fde047';
     ctx.beginPath();
-    ctx.moveTo(26, 0);
-    ctx.lineTo(15, -7);
-    ctx.lineTo(15, 7);
+    ctx.moveTo(24, 0);
+    ctx.lineTo(14, -6);
+    ctx.lineTo(14, 6);
     ctx.closePath();
     ctx.fill();
     ctx.rotate(-ang);
 
-    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.font = '800 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fde047';
