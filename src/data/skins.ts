@@ -38,8 +38,8 @@ export const DRAGON_SKINS: DragonSkinDef[] = [
     id: 'solar_phoenix',
     name: 'Solar Phoenix',
     desc: 'Blazing amber armor forged in solar flares.',
-    goldCost: 250,
-    scoreUnlock: 1500,
+    goldCost: 2500,
+    scoreUnlock: 12000,
     palette: {
       id: 'solar_phoenix',
       name: 'Solar Phoenix',
@@ -54,8 +54,8 @@ export const DRAGON_SKINS: DragonSkinDef[] = [
     id: 'emerald_comet',
     name: 'Emerald Comet',
     desc: 'Jade-crystal hull with hyper-mint energy fins.',
-    goldCost: 450,
-    scoreUnlock: 3000,
+    goldCost: 4500,
+    scoreUnlock: 22000,
     palette: {
       id: 'emerald_comet',
       name: 'Emerald Comet',
@@ -70,8 +70,8 @@ export const DRAGON_SKINS: DragonSkinDef[] = [
     id: 'amethyst_void',
     name: 'Amethyst Void',
     desc: 'Deep nebula crystal dragon born from black holes.',
-    goldCost: 700,
-    scoreUnlock: 5000,
+    goldCost: 7000,
+    scoreUnlock: 35000,
     palette: {
       id: 'amethyst_void',
       name: 'Amethyst Void',
@@ -86,8 +86,8 @@ export const DRAGON_SKINS: DragonSkinDef[] = [
     id: 'crimson_nova',
     name: 'Crimson Nova',
     desc: 'Molten supernova crimson scales for apex hunters.',
-    goldCost: 1000,
-    scoreUnlock: 8000,
+    goldCost: 10000,
+    scoreUnlock: 55000,
     palette: {
       id: 'crimson_nova',
       name: 'Crimson Nova',
@@ -102,8 +102,8 @@ export const DRAGON_SKINS: DragonSkinDef[] = [
     id: 'prismatic_apex',
     name: 'Prismatic Apex',
     desc: 'Radiant celestial white-gold legend of the galaxy.',
-    goldCost: 1500,
-    scoreUnlock: 12000,
+    goldCost: 15000,
+    scoreUnlock: 85000,
     palette: {
       id: 'prismatic_apex',
       name: 'Prismatic Apex',
@@ -121,7 +121,7 @@ export function getDragonSkin(id: DragonSkinId): DragonSkinDef {
 }
 
 export function getSkinUpgradeCost(currentLevel: number): number {
-  return 150 + (currentLevel - 1) * 140;
+  return 1500 + (currentLevel - 1) * 1400;
 }
 
 export const MAX_SKIN_LEVEL = 5;

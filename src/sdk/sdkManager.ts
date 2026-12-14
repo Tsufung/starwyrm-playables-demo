@@ -63,7 +63,7 @@ export const DEFAULT_SAVE: SaveDataPayload = {
   bestScore: 0,
   bestLength: 0,
   totalRuns: 0,
-  gold: 100,
+  gold: 0,
   ownedSkins: ['azure_wyrm'],
   equippedSkin: 'azure_wyrm',
   skinLevels: { azure_wyrm: 1 },
@@ -199,7 +199,7 @@ export class SDKManager {
         bestScore: Number(parsed.bestScore) || 0,
         bestLength: Number(parsed.bestLength) || 0,
         totalRuns: Number(parsed.totalRuns) || 0,
-        gold: typeof parsed.gold === 'number' ? Math.max(0, Math.round(parsed.gold)) : 100,
+        gold: typeof parsed.gold === 'number' ? Math.max(0, Math.round(parsed.gold)) : 0,
         ownedSkins: owned,
         equippedSkin: equipped,
         skinLevels:

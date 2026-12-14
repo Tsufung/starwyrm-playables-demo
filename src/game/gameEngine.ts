@@ -423,11 +423,11 @@ export class StarwyrmEngine {
       this.spawnRivalWorm(startMasses[i]);
     }
 
-    // Populate rich cosmic food lanes
+    // Populate rich cosmic food lanes (rare gold-bearing celestials kept scarce!)
     for (let i = 0; i < 110; i++) this.spawnFood('MOTE');
-    for (let i = 0; i < 18; i++) this.spawnFood('ASTEROID');
-    for (let i = 0; i < 6; i++) this.spawnFood('MOON');
-    for (let i = 0; i < 3; i++) this.spawnFood('NEBULA_CORE');
+    for (let i = 0; i < 16; i++) this.spawnFood('ASTEROID');
+    for (let i = 0; i < 4; i++) this.spawnFood('MOON');
+    for (let i = 0; i < 2; i++) this.spawnFood('NEBULA_CORE');
   }
 
   private computeLength(mass: number): number {
@@ -1361,13 +1361,13 @@ export class StarwyrmEngine {
       const goldMul = 1 + (this.skinUpgradeLevel - 1) * 0.1;
       if (f.kind === 'BOUNTY_ORB') {
         this.bountiesCollected++;
-        this.runGoldEarned += Math.round(5 * goldMul);
+        if (Math.random() < 0.35) {
+          this.runGoldEarned += Math.round(1 * goldMul);
+        }
       } else if (f.kind === 'NEBULA_CORE') {
-        this.runGoldEarned += Math.round(12 * goldMul);
-      } else if (f.kind === 'MOON' || f.kind === 'COMET') {
-        this.runGoldEarned += Math.round(6 * goldMul);
-      } else if (f.kind === 'ASTEROID') {
         this.runGoldEarned += Math.round(3 * goldMul);
+      } else if (f.kind === 'MOON') {
+        this.runGoldEarned += Math.round(1 * goldMul);
       }
       if (f.kind === 'MOTE') {
         this.audio.playEat(this.comboCount);
@@ -1660,8 +1660,8 @@ export class StarwyrmEngine {
       const isNewBest = finalScore > this.bestScore;
       if (isNewBest) this.bestScore = finalScore;
       const goldMul = 1 + (this.skinUpgradeLevel - 1) * 0.1;
-      const scoreBonusGold = Math.round((finalScore / 14) * goldMul);
-      const totalRunGold = Math.max(10, Math.round(this.runGoldEarned + scoreBonusGold));
+      const scoreBonusGold = Math.floor((finalScore / 80) * goldMul);
+      const totalRunGold = Math.max(finalScore >= 100 ? 2 : 0, Math.round(this.runGoldEarned + scoreBonusGold));
 
       const summary: RunSummary = {
         score: finalScore,
@@ -1733,9 +1733,9 @@ export class StarwyrmEngine {
       else if (f.kind === 'NEBULA_CORE') cores++;
     }
     if (motes < 105) this.spawnFood('MOTE');
-    if (asteroids < 16) this.spawnFood('ASTEROID');
-    if (moons < 6) this.spawnFood('MOON');
-    if (cores < 3) this.spawnFood('NEBULA_CORE');
+    if (asteroids < 15) this.spawnFood('ASTEROID');
+    if (moons < 4 && Math.random() < dt * 0.35) this.spawnFood('MOON');
+    if (cores < 2 && Math.random() < dt * 0.22) this.spawnFood('NEBULA_CORE');
 
     this.cometCooldown -= dt;
     if (this.cometCooldown <= 0) {

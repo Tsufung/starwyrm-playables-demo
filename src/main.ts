@@ -213,7 +213,7 @@ class StarwyrmApp {
 
           <div id="title-wallet-text" class="wallet-bar">
             <span>🐉 <b>Azure Starwyrm</b> (Lv.1)</span>
-            <span class="gold-pill">🪙 100 GOLD</span>
+            <span class="gold-pill">🪙 0 GOLD</span>
           </div>
 
           <div class="btn-stack">
@@ -289,8 +289,8 @@ class StarwyrmApp {
           <h2 class="game-title" style="font-size:24px;text-align:center;">STAR-DRAGON HANGAR</h2>
           <p class="game-tagline" style="text-align:center;">Unlock skins with Gold or High Score milestones. Upgrade skins up to Lv.5 for +Boost & +Gold bonus!</p>
           <div id="skins-wallet-bar" class="wallet-bar">
-            <span id="skins-gold-lbl" class="gold-pill">🪙 100 GOLD</span>
-            <button id="btn-skins-ad-gold" class="mini-btn gold">📺 WATCH AD (+150 GOLD)</button>
+            <span id="skins-gold-lbl" class="gold-pill">🪙 0 GOLD</span>
+            <button id="btn-skins-ad-gold" class="mini-btn gold">📺 WATCH AD (+80 GOLD)</button>
           </div>
           <div id="skins-grid" class="skin-grid"></div>
           <button id="btn-close-skins" class="btn secondary" style="width:100%;">← BACK TO TITLE</button>
@@ -317,7 +317,7 @@ class StarwyrmApp {
 
           <div class="btn-stack">
             <button id="btn-revive-ad" class="btn revive-ad-btn">📺 WATCH LONG AD (15s) — KEEP SCORE & REVIVE!</button>
-            <button id="btn-bonus-gold-ad" class="btn gold">📺 WATCH AD (+150 BONUS GOLD)</button>
+            <button id="btn-bonus-gold-ad" class="btn gold">📺 WATCH AD (+80 BONUS GOLD)</button>
             <button id="btn-play-again" class="btn primary">↻ PLAY AGAIN (SPACE)</button>
             <button id="btn-res-title" class="btn secondary">⌂ TITLE & SKINS</button>
           </div>
@@ -380,10 +380,10 @@ class StarwyrmApp {
 
     document.getElementById('btn-skins-ad-gold')!.addEventListener('click', async () => {
       this.engine.audio.setPaused(true);
-      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Earn +150 Free Gold!');
+      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Earn +80 Free Gold!');
       this.engine.audio.setPaused(false);
       if (ok) {
-        this.save.gold += 150;
+        this.save.gold += 80;
         this.engine.audio.playMilestone();
         await this.sdk.saveData(this.save);
         this.renderSkinsGrid();
@@ -409,12 +409,12 @@ class StarwyrmApp {
     this.btnBonusGoldAd.addEventListener('click', async () => {
       if (this.bonusGoldAdClaimed) return;
       this.engine.audio.setPaused(true);
-      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Claim +150 Bonus Gold!');
+      const ok = await this.sdk.showRewardedAd('GOLD_BONUS', '🪙 Claim +80 Bonus Gold!');
       this.engine.audio.setPaused(false);
       if (ok) {
         this.bonusGoldAdClaimed = true;
-        this.save.gold += 150;
-        this.btnBonusGoldAd.textContent = '✅ +150 GOLD CLAIMED!';
+        this.save.gold += 80;
+        this.btnBonusGoldAd.textContent = '✅ +80 GOLD CLAIMED!';
         this.btnBonusGoldAd.disabled = true;
         this.engine.audio.playMilestone();
         await this.sdk.saveData(this.save);
@@ -804,8 +804,8 @@ class StarwyrmApp {
     this.btnReviveAd.classList.toggle('hidden', !summary.canRevive);
     this.btnBonusGoldAd.disabled = this.bonusGoldAdClaimed;
     this.btnBonusGoldAd.textContent = this.bonusGoldAdClaimed
-      ? '✅ +150 GOLD CLAIMED!'
-      : '📺 WATCH AD (+150 BONUS GOLD)';
+      ? '✅ +80 GOLD CLAIMED!'
+      : '📺 WATCH AD (+80 BONUS GOLD)';
 
     this.resultsOverlay.classList.remove('hidden');
   }
